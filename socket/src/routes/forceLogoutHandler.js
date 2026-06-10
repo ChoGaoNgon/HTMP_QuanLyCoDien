@@ -1,0 +1,21 @@
+import { emitToUsers } from "../socket/socketManager.js";
+
+export default function forceLogoutHandler(req, res, io) {
+  const { receivers, message } = req.body;
+
+  if (!receivers || receivers.length === 0) {
+    return res.status(400).json({ error: "No receivers provided" });
+  }
+
+  receivers.forEach((userId) => {
+    const deliveredUsers = emitToUsers(io, [userId], "force_logout", {
+      message: message || "",
+    });
+
+    if (deliveredUsers.length === 0) {
+      return;
+    }
+  });
+
+  res.sendStatus(200);
+}

@@ -1,0 +1,29 @@
+# File môi trường
+.env
+
+# VS Code folder
+.vscode/
+
+# File test riêng
+test.py
+test.jsx
+note.txt
+
+# File SQL
+codien.sql
+
+# Thư mục test trong backend/src
+backend/src/test/
+
+# Thư mục backup db
+backup/
+.mvn/
+
+logs/
+
+tutest/
+
+note.txt
+
+
+run_project.bat

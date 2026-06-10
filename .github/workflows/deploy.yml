@@ -1,0 +1,115 @@
+name: CI/CD Deploy to Internal Server
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    name: Deploy on Self-hosted Server
+    runs-on: self-hosted
+
+    steps:
+      # -----------------------------
+      # Checkout source
+      # -----------------------------
+      - name: Checkout source code
+        uses: actions/checkout@v3
+
+      # -----------------------------
+      # Setup Java (backend)
+      # -----------------------------
+      - name: Setup Java
+        uses: actions/setup-java@v3
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      # -----------------------------
+      # Setup NodeJS (frontend + socket)
+      # -----------------------------
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: "20"
+
+      - name: Install serve globally
+        run: npm install -g serve
+
+      # -----------------------------
+      # Enable Maintenance Mode (tạm)
+      # -----------------------------
+      - name: Serve Maintenance Page Temporarily
+        run: |
+          echo "🔧 Serving maintenance page..."
+          FRONTEND_DIR=/home/dunghq/actions-runner/_work/HTMP_QuanLyCoDien/HTMP_QuanLyCoDien/frontend
+          mkdir -p $FRONTEND_DIR/maintenance_temp
+          cp $FRONTEND_DIR/maintenance.html $FRONTEND_DIR/maintenance_temp/index.html
+
+          # Dừng frontend thật để port 3001 trống
+          sudo systemctl stop ifactory_frontend
+
+          # Serve maintenance tạm trên port 3001
+          nohup serve -s $FRONTEND_DIR/maintenance_temp -l 3001 > $FRONTEND_DIR/maintenance.log 2>&1 &
+
+      # -----------------------------
+      # Build Backend
+      # -----------------------------
+      - name: Build Backend
+        run: |
+          cd backend
+          cp .env.production .env
+          ./mvnw clean package -DskipTests || mvn clean package -DskipTests
+
+      # -----------------------------
+      # Build Frontend
+      # -----------------------------
+      - name: Build Frontend
+        run: |
+          cd frontend
+          echo "📋 Copying .env.production..."
+          cp .env.production .env
+
+          echo "📦 Installing dependencies..."
+          npm install
+
+          echo "⚙️ Building frontend..."
+          CI='' npm run build
+
+          echo "🧹 Cleaning up .env..."
+          rm .env
+
+      # -----------------------------
+      # Build Socket Server (NodeJS)
+      # -----------------------------
+      - name: Build Socket Server
+        run: |
+          cd socket
+          echo "📋 Copying .env.production..."
+          cp .env.production .env
+
+          echo "📦 Installing dependencies..."
+          npm install --production
+
+          echo "✅ Socket server ready (keep .env)"
+
+      # -----------------------------
+      # Restart services on server
+      # -----------------------------
+      - name: Restart Backend, Frontend & Socket via systemd
+        run: |
+          FRONTEND_DIR=/home/dunghq/actions-runner/_work/HTMP_QuanLyCoDien/HTMP_QuanLyCoDien/frontend
+
+          # Kill serve tạm
+          pkill -f "serve -s $FRONTEND_DIR/maintenance_temp"
+
+          echo "🔄 Restart iFactory Backend..."
+          sudo /bin/systemctl restart ifactory_backend
+
+          echo "🔄 Restart iFactory Frontend..."
+          sudo /bin/systemctl restart ifactory_frontend
+
+          echo "🔄 Restart iFactory Socket Server..."
+          sudo /bin/systemctl restart ifactory_socket
+
+          echo "✅ CI/CD completed successfully!"
